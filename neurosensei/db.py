@@ -1,5 +1,5 @@
 """SQLite storage for NeuroSensei: accounts, sessions, topics, activity, review cards, admin log."""
-import hashlib, hmac, json, os, re, secrets, sqlite3
+import base64, hashlib, hmac, json, os, re, secrets, sqlite3, threading
 from datetime import date, datetime, timedelta
 from pathlib import Path
 import time
@@ -7,6 +7,10 @@ import tz
 import mastery
 
 PATH = Path(os.getenv("DB_PATH", "data/neurosensei.db"))
+# with these two set, data lives in Turso (hosted) and survives every redeploy; without them it uses the local file
+TURSO_URL = os.getenv("TURSO_DATABASE_URL", "").strip()
+TURSO_TOKEN = os.getenv("TURSO_AUTH_TOKEN", "").strip()
+USE_TURSO = bool(TURSO_URL and TURSO_TOKEN)
 STEPS = [1, 3, 7, 14, 30]          # review gaps in days
 MAX_FAILS, LOCK_MIN = 5, 5          # wrong tries allowed, then locked for LOCK_MIN minutes
 FOREVER = "9999-12-31T00:00:00"
@@ -53,7 +57,84 @@ def _conn():
     return c
 
 
+# turso over plain https, so no extra package is needed
+_tl = threading.local()
+
+
+def _arg(v):
+    if v is None:
+        return {"type": "null"}
+    if isinstance(v, bool):
+        return {"type": "integer", "value": str(int(v))}
+    if isinstance(v, int):
+        return {"type": "integer", "value": str(v)}
+    if isinstance(v, float):
+        return {"type": "float", "value": v}
+    if isinstance(v, (bytes, bytearray, memoryview)):
+        return {"type": "blob", "base64": base64.b64encode(bytes(v)).decode()}
+    if hasattr(v, "isoformat"):
+        return {"type": "text", "value": v.isoformat()}
+    return {"type": "text", "value": str(v)}
+
+
+def _val(c):
+    t = c.get("type")
+    if t == "null":
+        return None
+    if t == "integer":
+        return int(c["value"])
+    if t == "float":
+        return float(c["value"])
+    if t == "blob":
+        b = c.get("base64", "")
+        return base64.b64decode(b + "=" * (-len(b) % 4))
+    return c.get("value")
+
+
+def _turso(stmts):
+    """Runs statements in one round trip. Returns [(rows, last_insert_id)] in the same order."""
+    import requests
+    ses = getattr(_tl, "ses", None)
+    if ses is None:
+        ses = _tl.ses = requests.Session()
+    url = TURSO_URL.replace("libsql://", "https://", 1).rstrip("/") + "/v2/pipeline"
+    body = {"requests": [{"type": "execute", "stmt": {"sql": sql, "args": [_arg(a) for a in args]}} for sql, args in stmts]
+            + [{"type": "close"}]}
+    r, last = None, None
+    for k in range(3):
+        try:
+            r = ses.post(url, json=body, headers={"Authorization": f"Bearer {TURSO_TOKEN}"}, timeout=(5, 30))
+        except requests.ConnectionError as e:     # nothing was sent, safe to try again
+            last = e
+            time.sleep(0.5 * (k + 1))
+            continue
+        except requests.RequestException as e:
+            raise RuntimeError(f"Database did not answer: {e}")
+        if r.status_code in (502, 503, 504) and k < 2:
+            time.sleep(0.5 * (k + 1))
+            continue
+        break
+    if r is None:
+        raise RuntimeError(f"Could not reach the database: {last}")
+    if r.status_code != 200:
+        raise RuntimeError(f"Database error {r.status_code}: {r.text[:200]}")
+    out = []
+    for res in r.json()["results"][:len(stmts)]:
+        if res["type"] == "error":
+            msg = res["error"].get("message", "database error")
+            raise (sqlite3.IntegrityError if "constraint" in msg.lower() else RuntimeError)(msg)
+        res = res["response"]["result"]
+        names = [c["name"] for c in res["cols"]]
+        rows = [dict(zip(names, (_val(c) for c in row))) for row in res["rows"]]
+        lid = res.get("last_insert_rowid")
+        out.append((rows, int(lid) if lid not in (None, "") else None))
+    return out
+
+
 def q(sql, args=(), one=False):
+    if USE_TURSO:
+        rows = _turso([(sql, args)])[0][0]
+        return (rows[0] if rows else None) if one else rows
     c = _conn()
     try:
         rows = [dict(r) for r in c.execute(sql, args).fetchall()]
@@ -63,6 +144,8 @@ def q(sql, args=(), one=False):
 
 
 def ex(sql, args=()):
+    if USE_TURSO:
+        return _turso([(sql, args)])[0][1]
     c = _conn()
     try:
         cur = c.execute(sql, args)
@@ -72,29 +155,68 @@ def ex(sql, args=()):
         c.close()
 
 
-def init():
+def _many(stmts):
+    """Many writes at once (100 per round trip on Turso)."""
+    if USE_TURSO:
+        for i in range(0, len(stmts), 100):
+            _turso(stmts[i:i + 100])
+        return
     c = _conn()
-    c.executescript(SCHEMA)
-    have = {r[1] for r in c.execute("pragma table_info(users)")}
-    for col, typ in USER_COLS.items():
-        if col not in have:
-            c.execute(f"alter table users add column {col} {typ}")
-    c.execute("update users set username=lower(replace(name,' ','')) where username is null or username=''")
-    c.execute("update users set role='student' where role is null or role=''")
+    try:
+        for sql, args in stmts:
+            c.execute(sql, args)
+        c.commit()
+    finally:
+        c.close()
+
+
+_READY = False
+_INIT_LOCK = threading.Lock()
+
+
+def init():
+    global _READY
+    if _READY:
+        return
+    with _INIT_LOCK:
+        if _READY:
+            return
+        _setup()
+        _READY = True
+
+
+def _setup():
+    _many([(st, ()) for st in (x.strip() for x in SCHEMA.split(";")) if st])
+    have = {r["name"] for r in q("pragma table_info(users)")}
+    stmts = [(f"alter table users add column {col} {typ}", ()) for col, typ in USER_COLS.items() if col not in have]
+    stmts += [("update users set username=lower(replace(name,' ','')) where username is null or username=''", ()),
+              ("update users set role='student' where role is null or role=''", ())]
+    _many(stmts)
     for stmt in ("create unique index if not exists ux_username on users(username)",
                  "create unique index if not exists ux_email on users(lower(email)) where email is not null and email!=''"):
         try:
-            c.execute(stmt)
+            ex(stmt)
         except sqlite3.IntegrityError:
             pass
-    c.commit()
-    c.close()
     if not q("select id from users where role='admin'", one=True):
         salt = secrets.token_hex(8)
         pw = os.getenv("ADMIN_PASSWORD", DEFAULT_ADMIN_PW)
         ex("insert into users(name,salt,pin,created,username,email,role) values(?,?,?,?,?,?,'admin')",
            ("Administrator", salt, _hash(pw, salt), iso(_now()), os.getenv("ADMIN_USERNAME", "admin").lower(),
             os.getenv("ADMIN_EMAIL", "admin@neurosensei.local")))
+    # sample students so a brand new database never looks empty (set SEED_DEMO=0 to turn off)
+    if os.getenv("SEED_DEMO", "1") != "0" and not q("select id from users where role='student' limit 1", one=True):
+        try:
+            import demo
+            demo.seed()
+        except Exception as e:
+            print("demo data was not added:", e)
+
+
+def demo_ready():
+    """True when the demo student exists, so the sign-in page can mention it."""
+    return taken("email", "priya.demo@example.com")
+
 
 
 # passwords, validation

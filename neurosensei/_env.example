@@ -3,9 +3,25 @@ GEMINI_MODEL=gemini-3.5-flash-lite
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD=ChangeMe@123
 ADMIN_CONTACT=admin@yourschool.example
-DB_PATH=data/neurosensei.db
 MAX_CALLS=800
 USER_DAILY_CALLS=150
 DEBUG_TOOLS=0
 TZ=Asia/Kolkata
 MATERIAL_MAX=40000
+
+# Where data is stored. Leave the two TURSO lines empty to use the local file (data is lost when the host resets).
+DB_PATH=data/neurosensei.db
+TURSO_DATABASE_URL=
+TURSO_AUTH_TOKEN=
+
+# Backup AI, used only when Gemini is busy. Fill one or both. Text features only (not photos or voice).
+GROQ_API_KEY=
+GROQ_MODEL=llama-3.3-70b-versatile
+OPENROUTER_API_KEY=
+OPENROUTER_MODEL=meta-llama/llama-3.3-70b-instruct
+# Optional: other Gemini models to try first, comma separated (check the names in AI Studio)
+GEMINI_FALLBACK_MODELS=
+
+# Demo students (priya / Demo@1234) are added when the database is empty. Set 0 to turn off.
+SEED_DEMO=1
+SHOW_DEMO_LOGIN=1

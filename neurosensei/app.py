@@ -1,4 +1,5 @@
 import os
+import time
 import streamlit as st
 from dotenv import load_dotenv
 
@@ -6,7 +7,9 @@ st.set_page_config(page_title="NeuroSensei · AI tutor that proves learning", pa
 load_dotenv()
 try:
     for k in ("GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_THINKING", "ADMIN_PASSWORD", "ADMIN_USERNAME", "ADMIN_EMAIL",
-              "ADMIN_CONTACT", "DB_PATH", "MAX_CALLS", "USER_DAILY_CALLS", "DEBUG_TOOLS", "TZ", "MATERIAL_MAX"):
+              "ADMIN_CONTACT", "DB_PATH", "MAX_CALLS", "USER_DAILY_CALLS", "DEBUG_TOOLS", "TZ", "MATERIAL_MAX",
+              "TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN", "GROQ_API_KEY", "GROQ_MODEL", "OPENROUTER_API_KEY", "OPENROUTER_MODEL",
+              "GEMINI_FALLBACK_MODELS", "SEED_DEMO", "SHOW_DEMO_LOGIN"):
         if k in st.secrets:
             os.environ[k] = st.secrets[k]
 except Exception:
@@ -44,6 +47,8 @@ if fresh["role"] != "admin" and db.is_suspended(fresh):
     st.query_params.clear()
     st.rerun()
 S.user = fresh
-db.touch(fresh["id"])
+if time.time() - S.get("_touched", 0) > 60:     # one write a minute is enough
+    db.touch(fresh["id"])
+    S["_touched"] = time.time()
 
 (admin.screen if fresh["role"] == "admin" else student.screen)()

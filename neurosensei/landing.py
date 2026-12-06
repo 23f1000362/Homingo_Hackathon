@@ -1,9 +1,11 @@
 """Public landing page: sticky navbar with anchors, animated hero, sections, FAQ."""
 import streamlit as st
 import ui
+from catalog import LANG_RULES
 from ui import H, svg_img
 
 S = st.session_state
+N_LANG = len(LANG_RULES)
 
 FEATURES = [
     ("diagnose", "Find the exact gap", "A short diagnosis splits any topic into core concepts and shows which one you are really stuck on."),
@@ -13,11 +15,11 @@ FEATURES = [
     ("review", "Never forget it", "Every missed question comes back on a 1, 3, 7, 14 and 30 day schedule until it sticks."),
     ("photo", "Snap your notes", "Attach a photo of messy handwriting, a PDF or a text file. It becomes clean, readable notes you can ask questions about."),
     ("report", "Reports that show growth", "Before, after and retained scores, charts over time, weak spots and downloadable reports."),
-    ("spark", "Ask anything, anytime", "A calm study chat answers quick questions in English, Hindi or Hinglish, at your level."),
+    ("spark", "Ask anything, anytime", f"A calm study chat answers quick questions in {N_LANG} languages, at your level."),
 ]
 FAQ = [
     ("Is NeuroSensei free?", "This prototype is free to try. You only need an account to save your progress."),
-    ("Which languages does the tutor speak?", "English, Hindi and Hinglish. You can switch language at any time and even type Hindi in English letters."),
+    ("Which languages does the tutor speak?", f"{N_LANG} languages: English, Hindi, Hinglish, Tamil, Telugu, Bengali, Marathi and Gujarati. You can switch any time and even type your language in English letters."),
     ("How do you prove that I learned something?", "You answer a diagnostic first. After learning, you face new questions you have never seen. A day later you are tested again. The report compares all three."),
     ("Can I upload handwritten notes?", "Yes. Use the paperclip in the study chat to attach a photo, PDF or text file, and the AI turns it into clean notes and explains it."),
     ("Who can see my data?", "Your chats and learning data are visible only to you. Administrators can see your profile details and simple usage counts, never your conversations or answers."),
@@ -52,7 +54,7 @@ def screen():
 
     L, R = st.columns([1.05, 1], gap="large", vertical_alignment="center")
     with L:
-        st.markdown(H("""<div class='hero2 reveal'><span class='chip'>AI tutor · English · हिन्दी · Hinglish</span>
+        st.markdown(H("""<div class='hero2 reveal'><span class='chip'>AI tutor · English · हिन्दी · தமிழ் · বাংলা · +4 more</span>
             <h1>Reach the summit of <span class='grad'>any subject.</span></h1>
             <p class='lead'>NeuroSensei finds exactly where you are stuck, teaches it your way, and then proves you have learned it, on questions you have never seen.</p></div>"""),
                     unsafe_allow_html=True)
@@ -66,7 +68,7 @@ def screen():
         st.markdown(f"<div class='heroart'>{svg_img(ui.HERO_SVG, '', 'A learner climbing a mountain toward mastery')}</div>", unsafe_allow_html=True)
 
     st.markdown(H("""<div class='strip'><div><b>4 steps</b><span>diagnose, learn, check, retest</span></div>
-        <div><b>3 languages</b><span>English, Hindi, Hinglish</span></div><div><b>24 hours</b><span>until your retention retest</span></div>
+        <div><b>8 languages</b><span>English, Hindi, Tamil, Bengali &amp; more</span></div><div><b>24 hours</b><span>until your retention retest</span></div>
         <div><b>Photo + PDF</b><span>notes made readable by AI</span></div></div>"""), unsafe_allow_html=True)
 
     cards = "".join(
@@ -86,13 +88,16 @@ def screen():
                     for i, (n, t, d) in enumerate(steps)) + "</div>", unsafe_allow_html=True)
 
     st.markdown(_sec("languages", "Languages", "Learn in the language you think in",
-                     "The tutor explains in English, Hindi or Hinglish, and understands Hindi typed in English letters.")
+                     "The tutor explains in 8 languages and understands your language typed in English letters.")
                 + H("""<div class='bubble'><em>ENGLISH</em>Plants make food using sunlight. What else do you think a leaf needs besides light?</div>
                 <div class='bubble' style='animation-delay:.15s'><em>हिन्दी</em>पौधे सूरज की रोशनी से अपना भोजन बनाते हैं। तुम्हें क्या लगता है, पत्ती को रोशनी के अलावा और क्या चाहिए?</div>
-                <div class='bubble' style='animation-delay:.3s'><em>HINGLISH</em>Plants sunlight se apna khana banate hain. Tumhe kya lagta hai, leaf ko light ke alawa aur kya chahiye?</div>"""),
+                <div class='bubble' style='animation-delay:.3s'><em>தமிழ்</em>தாவரங்கள் சூரிய ஒளியைப் பயன்படுத்தி உணவு தயாரிக்கின்றன. ஒளியைத் தவிர ஒரு இலைக்கு வேறு என்ன தேவை என்று நினைக்கிறீர்கள்?</div>
+                <div class='bubble' style='animation-delay:.45s'><em>বাংলা</em>গাছপালা সূর্যের আলো ব্যবহার করে খাবার তৈরি করে। আলো ছাড়া একটি পাতার আর কী দরকার বলে তোমার মনে হয়?</div>
+                <div class='bubble' style='animation-delay:.6s'><em>HINGLISH</em>Plants sunlight se apna khana banate hain. Tumhe kya lagta hai, leaf ko light ke alawa aur kya chahiye?</div>
+                <p class='small' style='text-align:center'>Also in తెలుగు · मराठी · ગુજરાતી</p>"""),
                 unsafe_allow_html=True)
 
-    rows = [("Before", 25, "#B9C8EC"), ("After", 100, "#4A5FC1"), ("24h retest", 100, "#2E8B6A")]
+    rows = [("Before", 25, "#A9BDE5"), ("After", 100, "#4966C5"), ("24h retest", 100, "#24A078")]
     bars = "".join(f"<div class='prow'><span>{n}</span><div class='bar'><i style='width:{v}%;background:{c}'></i></div><em>{v}%</em></div>" for n, v, c in rows)
     st.markdown(_sec("proof", "Proof", "See the difference in numbers", "Every concept gets a before, an after and a retest. That is the proof.")
                 + f"<div class='proof reveal' style='max-width:640px;margin-top:22px'><div class='ph'><b>Photosynthesis · Light reactions</b><span class='chip alt'>Sample data</span></div>{bars}</div>",

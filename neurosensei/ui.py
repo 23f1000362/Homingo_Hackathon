@@ -19,9 +19,9 @@ def svg_img(svg, cls="", alt=""):
 
 # CSS
 BASE_CSS = """
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Bengali:wght@400;600;700&family=Noto+Sans+Gujarati:wght@400;600;700&display=swap');
 :root{--ink:#1B2433;--mut:#5F6B7E;--berry:#4966C5;--berry2:#3753AE;--plum:#347F9D;--bg:#F4F6FB;--line:#DFE5EE;--tint:#E4E9FA;--lav:#E3F0F2;--ok:#24A078}
-html,body,.stApp,button,input,textarea,select{font-family:'DM Sans',system-ui,sans-serif!important}
+html,body,.stApp,button,input,textarea,select{font-family:'DM Sans','Noto Sans Devanagari','Noto Sans Tamil','Noto Sans Telugu','Noto Sans Bengali','Noto Sans Gujarati',system-ui,sans-serif!important}
 .stApp{background:radial-gradient(900px 520px at 92% -10%,#DCE6F7 0,transparent 60%),radial-gradient(700px 420px at -10% 8%,#DDF0EE 0,transparent 55%),var(--bg)}
 .block-container{max-width:1180px;padding-top:1rem;padding-bottom:7rem}
 h1,h2,h3,h4{font-family:'DM Sans',sans-serif!important;color:var(--ink);letter-spacing:-.03em;font-weight:700}

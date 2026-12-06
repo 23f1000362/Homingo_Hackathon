@@ -37,7 +37,7 @@ def voice_into(key):
     """Record speech and put the text in the text area with this key. Call it before the text_area is created."""
     if not hasattr(st, "audio_input"):
         return
-    a = st.audio_input("Or speak your explanation (English, Hindi or Hinglish)", key=key + "_aud")
+    a = st.audio_input("Or speak your explanation in your tutor language", key=key + "_aud")
     if a is None:
         return
     data = a.getvalue()

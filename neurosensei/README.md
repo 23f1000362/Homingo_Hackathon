@@ -1,55 +1,85 @@
-# NeuroSensei: an AI tutor that proves learning
+# NeuroSensei
 
-Hackathon problem C3, "A tutor for every learner". Diagnose, teach, check on brand-new questions, retest after 24 hours, then show the proof.
-Model: **Gemini 3.5 Flash-Lite** (`gemini-3.5-flash-lite`).
+An AI tutor that proves learning. It diagnoses what a student does not know, teaches it, checks with brand-new questions, and retests after 24 hours.
 
-## What is inside
-- Landing page with navbar anchors, animated hero and Log in / Sign up buttons
-- Accounts: full name, username, email, date of birth and password are required; mobile, address, interests (autocomplete plus your own), photo, education are optional
-- Profile page: edit everything, change password, download your data, delete your account
-- Dashboard: hello, streak, XP, pie and bar charts (hidden until there is progress)
-- Learn: study chat with a bottom bar and a paperclip for photos, PDFs and notes; plus mastery topics (diagnosis, Socratic tutor, checks, teach-back)
-- Review (spaced repetition of missed questions) and a detailed Report with downloads
-- New (module `features.py`): voice teach-back, confidence rating (Sure/Maybe/Guess) with a calibration report, photo-of-a-problem solver with practice, exam date + daily goal plan, badges and a streak freeze, timed mock tests, weekly summary card
-- Voice and camera need a microphone/camera and a secure page (localhost or https)
-- Admin console: student profiles and usage counts only (never chats), suspend temporarily, reinstate, delete
-- Suspended students see a "contact the administrator" notice at sign-in
-- Sign-in lockout after 5 wrong passwords, password recovery (username/email + email + date of birth)
+## Requirements
+- Python 3.10 or newer
+- A Gemini API key (free from Google AI Studio)
 
-## Run on Windows (PowerShell)
-Open PowerShell in the folder that contains `neurosensei.zip`:
+## Run it
 
+**Windows (PowerShell)**
 ```powershell
-Expand-Archive .\neurosensei.zip -DestinationPath .
-cd .\neurosensei
 python -m venv .venv
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 Copy-Item .env.example .env
 notepad .env
-```
-In Notepad, paste your Gemini API key, set `ADMIN_PASSWORD` to your own password, save and close. Then:
-
-```powershell
 streamlit run app.py
 ```
-Open http://localhost:8501. Next time, activate the environment again and run only the last command.
 
-## Admin login
-Username `admin`, password from `ADMIN_PASSWORD` in `.env` (default `ChangeMe@123`, change it). Use the normal Log in button.
+**macOS / Linux**
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+nano .env
+streamlit run app.py
+```
 
-## Notes
-- Old data from earlier versions is not used. The database is `data/neurosensei.db`.
-- "Keep me signed in" keeps you signed in through refreshes by storing a token in the page address.
-- Password recovery uses username/email, email and date of birth because there is no email service.
-- Test the 24-hour retest: set `DEBUG_TOOLS=1` in `.env`, then use Advance clock 1 day in the sidebar (Testing tools). Keep it `0` for real users.
-- Each student gets `USER_DAILY_CALLS` AI questions per day (default 150); `MAX_CALLS` is only a server-wide safety cap.
-- Optional: set `GEMINI_THINKING=low` in `.env` for more careful questions.
-- Evaluation: `python eval\run_eval.py` writes `eval\results.md`.
+In `.env`, set `GEMINI_API_KEY` to your key and `ADMIN_PASSWORD` to a password of your choice. Everything else is optional. Then open http://localhost:8501.
 
-- Time zone: day boundaries (streaks, daily AI limit) use `TZ` (default `Asia/Kolkata`).
-- "Keep me signed in" is for students only (admins always sign in fresh) and lasts 7 days.
+The next time, activate the environment again and run only `streamlit run app.py`.
 
-## Deploy (Render)
-Build `pip install -r requirements.txt`. Start `streamlit run app.py --server.port $PORT --server.address 0.0.0.0`. Env vars from `.env.example`. Attach a Disk and set `DB_PATH=/var/data/neurosensei.db`.
+## Logins
+- **Student demo:** username `priya`, password `Demo@1234`. Sample students are added automatically when the database is empty.
+- **Admin:** username `admin`, password from `ADMIN_PASSWORD` in `.env` (default `ChangeMe@123`).
+- **New student:** use Sign up on the landing page.
+
+## Optional settings (`.env`)
+| Setting | What it does |
+|---|---|
+| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Store data in a hosted Turso database. Without them, data is kept in `data/neurosensei.db`. |
+| `GROQ_API_KEY` or `OPENROUTER_API_KEY` | Backup AI used only when Gemini is busy (text features only). |
+| `SEED_DEMO=0` | Do not add the demo students. |
+| `SHOW_DEMO_LOGIN=0` | Hide the demo login hint on the sign-in page. |
+| `DEBUG_TOOLS=1` | Shows a sidebar tool to advance the clock by a day, to try the 24-hour retest. |
+| `TZ` | Time zone for streaks and daily limits (default `Asia/Kolkata`). |
+| `USER_DAILY_CALLS` | AI questions each student gets per day (default 150). |
+
+## Troubleshooting
+
+**`GEMINI_API_KEY is not set`**
+Open `.env` and check the key is on the line `GEMINI_API_KEY=...` with no quotes or spaces. Restart the app after saving.
+
+**`The AI is very busy right now`**
+Gemini is overloaded. Wait a few seconds and try again, or set `GROQ_API_KEY` for a backup.
+
+**`You have used today's AI questions`**
+The daily limit was reached. It resets the next day, or raise `USER_DAILY_CALLS`.
+
+**PowerShell will not activate the environment**
+Run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`, then activate again.
+
+**`pip` fails with an `ImportError` inside the `.venv` folder**
+The environment is damaged. Delete the `.venv` folder, create it again with `python -m venv .venv`, activate it and run `pip install -r requirements.txt`.
+
+**`streamlit` is not recognised**
+The environment is not active. Activate it (the prompt should start with `(.venv)`) and try again.
+
+**Port 8501 is already in use**
+Run `streamlit run app.py --server.port 8502`.
+
+**Microphone or camera does not work**
+Voice and photo features need a microphone or camera, permission in the browser, and a secure page (`localhost` or https).
+
+**Data disappeared after moving or redeploying the app**
+Data lives in `data/neurosensei.db` next to the app, so copy that file with the app, or use Turso (see the settings above).
+
+**I forgot the admin password**
+Change `ADMIN_PASSWORD` in `.env`, delete the `data` folder and restart. This also removes all student data.
+
+**Page looks old after an update**
+Hard refresh the browser (Ctrl+F5) and restart `streamlit run app.py`.

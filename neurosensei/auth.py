@@ -1,9 +1,10 @@
 """Sign in, create account, forgot password, sign out."""
+import os
 from datetime import date, datetime
 import streamlit as st
 import db, ui
 import tz
-from catalog import EDUCATION, INTERESTS, LEVELS
+from catalog import EDUCATION, INTERESTS, LEVELS, LANG_RULES
 from ui import note, esc, H
 
 S = st.session_state
@@ -57,6 +58,11 @@ def _signin():
     if st.button("Forgot password?", key="to_forgot"):
         S["reset_mode"] = True
         st.rerun()
+    if os.getenv("SHOW_DEMO_LOGIN", "1") != "0":
+        if "_demo_ok" not in S:
+            S["_demo_ok"] = db.demo_ready()
+        if S["_demo_ok"]:
+            note("info", "Just looking around?", "Sign in as the demo student: username priya, password Demo@1234.")
     if ok:
         if not ident.strip() or not pw:
             return note("warn", "Missing details", "Enter your username or email and your password.")
@@ -113,7 +119,7 @@ def _signup():
             extra["institution"] = e2.text_input("School / college", key="su_inst")
             extra["interests"] = st.multiselect("Interests (type to search, or add your own)", INTERESTS, accept_new_options=True, key="su_int")
             l1, l2 = st.columns(2)
-            extra["lang"] = l1.selectbox("Preferred tutor language", ["English", "Hindi", "Hinglish"], key="su_lang")
+            extra["lang"] = l1.selectbox("Preferred tutor language", list(LANG_RULES), key="su_lang")
             extra["level"] = l2.selectbox("Level", LEVELS, key="su_level")
             photo = st.file_uploader("Profile photo", type=PHOTO_TYPES, key="su_photo")
         else:
@@ -191,4 +197,4 @@ def screen():
     with R:
         st.markdown(H(f"""<div class='illus'>{ui.svg_img(ui.LOGIN_SVG, '', 'Study illustration')}
             <h3 style='margin:.9rem 0 .2rem'>Your own tutor, in your language</h3>
-            <p class='small'>English, Hindi and Hinglish. Every concept is tested again after 24 hours.</p></div>"""), unsafe_allow_html=True)
+            <p class='small'>Learn in 8 languages. Every concept is tested again after 24 hours.</p></div>"""), unsafe_allow_html=True)

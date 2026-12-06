@@ -15,3 +15,15 @@ INTERESTS = ["Mathematics", "Algebra", "Geometry", "Calculus", "Statistics", "Ph
 EDUCATION = ["Not specified", "School (Class 6-8)", "School (Class 9-10)", "School (Class 11-12)", "Diploma",
              "Undergraduate", "Postgraduate", "Doctorate", "Working professional", "Self-learner"]
 LEVELS = ["Beginner", "Intermediate", "Advanced"]
+
+# tutor languages: name -> instruction sent to the model
+LANG_RULES = {
+    "English": "Write in clear, simple English.",
+    "Hindi": "Write in Hindi (Devanagari script). Keep key technical terms in English in brackets.",
+    "Hinglish": "Write in Hinglish: Hindi in Roman letters mixed with English technical terms.",
+    "Tamil": "Write in Tamil (Tamil script). Keep key technical terms in English in brackets.",
+    "Telugu": "Write in Telugu (Telugu script). Keep key technical terms in English in brackets.",
+    "Bengali": "Write in Bengali (Bengali script). Keep key technical terms in English in brackets.",
+    "Marathi": "Write in Marathi (Devanagari script). Keep key technical terms in English in brackets.",
+    "Gujarati": "Write in Gujarati (Gujarati script). Keep key technical terms in English in brackets.",
+}
