@@ -23,7 +23,7 @@ def _goto(page, **kw):
     st.rerun()
 
 
-# ============================================================ confidence rating
+# confidence rating
 def conf_radio(key):
     return st.radio("How sure are you?", CONF, index=1, horizontal=True, key=key)
 
@@ -32,10 +32,9 @@ def sure_but_wrong(confs, good):
     return sum(1 for c, g in zip(confs, good) if c == "Sure" and not g)
 
 
-# ============================================================ voice teach-back
+# voice teach-back
 def voice_into(key):
-    """Record speech, transcribe it and drop the text into the text area that uses `key`.
-    Must be called BEFORE the text_area is created."""
+    """Record speech and put the text in the text area with this key. Call it before the text_area is created."""
     if not hasattr(st, "audio_input"):
         return
     a = st.audio_input("Or speak your explanation (English, Hindi or Hinglish)", key=key + "_aud")
@@ -55,7 +54,7 @@ def voice_into(key):
     st.caption("Transcribed below. Fix anything that is wrong, then grade it.")
 
 
-# ============================================================ photo of a problem
+# photo of a problem
 def view_solve():
     st.subheader("Solve a problem from a photo")
     st.caption("Photograph a maths, science or accounts problem. You get a step-by-step solution, then 2 similar problems to practise.")
@@ -116,7 +115,7 @@ def view_solve():
         st.rerun()
 
 
-# ============================================================ exam plan + daily goal
+# exam plan + daily goal
 def plan_card(allc, due_n, retests, nw):
     g, pts = db.goal(uid()), db.points_today(uid())
     st.markdown("### Today's plan")
@@ -169,7 +168,7 @@ def plan_card(allc, due_n, retests, nw):
                 st.rerun()
 
 
-# ============================================================ badges + streak
+# badges + streak
 def _badges(b, mastered):
     return [("First step", "Finish a diagnosis", b["diagnosed"] >= 1),
             ("Proof earned", "Pass your first check", b["checks_passed"] >= 1),
@@ -204,12 +203,12 @@ def badges_card(allc):
     st.markdown(msg)
     chips = "".join(
         f"<span title='{esc(d)}' style='display:inline-block;margin:0 6px 8px 0;padding:6px 12px;border-radius:999px;font-size:.85rem;"
-        + ("background:#F6E3EE;color:#7A2556;border:1px solid #E8BFD5;font-weight:700'>★ " if ok else "background:#F1EFF3;color:#8F889A;border:1px solid #E3DFE8'>🔒 ")
+        + ("background:#E4E9FA;color:#2F3E8C;border:1px solid #C9D3F2;font-weight:700'>★ " if ok else "background:#EFF2F6;color:#8793A6;border:1px solid #E1E6EE'>🔒 ")
         + f"{esc(n)}<span style='font-weight:400;opacity:.8'> · {esc(d)}</span></span>" for n, d, ok in bd)
     st.markdown(H(f"<div>{chips}</div>"), unsafe_allow_html=True)
 
 
-# ============================================================ weekly summary
+# weekly summary
 def _delta(a, b):
     return None if a is None or b is None else a - b
 
@@ -251,7 +250,7 @@ def week_text():
             f"- Mock tests: {a['mocks']} (average {pc(a['avg_mock'])})\n- Retests passed: {a['retained']}\n- Photo problems: {a['solves']}\n")
 
 
-# ============================================================ calibration (Report page)
+# calibration (Report page)
 def calibration_section():
     rows = db.calibration(uid())
     st.markdown("### How well do you know what you know?")
@@ -279,7 +278,7 @@ def calibration_section():
         st.caption("Rate a few more answers as Sure, Maybe or Guess to see how well your confidence matches your results.")
 
 
-# ============================================================ mock test
+# mock test
 def view_mock():
     st.subheader("Mock test")
     m = S.get("mock")

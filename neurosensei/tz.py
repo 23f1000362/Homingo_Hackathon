@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 try:
     from zoneinfo import ZoneInfo
     _ZONE = ZoneInfo(os.getenv("TZ", "Asia/Kolkata"))
-except Exception:                                  # tzdata missing (some Windows installs)
+except Exception:                                  # tzdata missing on some windows installs
     _ZONE = timezone(timedelta(hours=5, minutes=30))
 
 

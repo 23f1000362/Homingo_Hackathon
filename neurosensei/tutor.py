@@ -9,14 +9,14 @@ from google import genai
 from google.genai import types
 
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
-MAX_CALLS = int(os.getenv("MAX_CALLS", "5000"))          # hard safety cap per server process
-MATERIAL_MAX = int(os.getenv("MATERIAL_MAX", "40000"))     # characters of study material sent to the model
-USER_DAILY = int(os.getenv("USER_DAILY_CALLS", "150"))   # fair share per student per day
-THINK = os.getenv("GEMINI_THINKING", "").strip()  # optional: low | medium | high (default is minimal)
-STATS = deque(maxlen=2000)   # bounded, so it cannot grow forever
+MAX_CALLS = int(os.getenv("MAX_CALLS", "5000"))          # max calls per server process
+MATERIAL_MAX = int(os.getenv("MATERIAL_MAX", "40000"))     # max characters of notes sent to the model
+USER_DAILY = int(os.getenv("USER_DAILY_CALLS", "150"))   # max calls per student per day
+THINK = os.getenv("GEMINI_THINKING", "").strip()  # low, medium or high (optional)
+STATS = deque(maxlen=2000)   # recent calls
 _client = None
-_ctx = threading.local()   # each Streamlit session runs in its own thread
-_USED = {}                  # (user id, day) -> calls, shared across sessions
+_ctx = threading.local()   # one per session thread
+_USED = {}                  # (user, day) -> calls
 _TOTAL = [0]
 
 LANG = {
@@ -104,7 +104,7 @@ def ask_json(prompt, system, attempts=3):
             txt = re.sub(r"^```(?:json)?|```$", "", r.text.strip()).strip()
             data = json.loads(txt)
             return data if isinstance(data, dict) else {}
-        except Exception as e:  # generation is safe to repeat
+        except Exception as e:  # safe to retry
             err = e
             time.sleep(1.5 * (k + 1))
     raise RuntimeError(f"Gemini call failed after {attempts} tries: {err}")
@@ -214,7 +214,7 @@ def study_stream(history, text, files, lang, level, interests=(), concise=False)
     _guard()
     contents, i = [], 0
     hist = [m for m in history if m.get("content")]
-    while i < len(hist) - 1:      # keep only complete user -> assistant pairs
+    while i < len(hist) - 1:      # keep only full user/assistant pairs
         if hist[i]["role"] == "user" and hist[i + 1]["role"] != "user":
             contents.append(types.Content(role="user", parts=[types.Part(text=hist[i]["content"])]))
             contents.append(types.Content(role="model", parts=[types.Part(text=hist[i + 1]["content"])]))
@@ -264,7 +264,7 @@ def solve_blind(q):
         return -1
 
 
-# ---------------------------------------------------------------- voice, photo problems, mock tests
+# voice, photo problems, mock tests
 def transcribe(data, mime, lang):
     """Speech to text for voice teach-back (English, Hindi or Hinglish)."""
     _guard()

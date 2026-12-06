@@ -7,8 +7,8 @@ import tz
 import mastery
 
 PATH = Path(os.getenv("DB_PATH", "data/neurosensei.db"))
-STEPS = [1, 3, 7, 14, 30]          # spaced-review intervals (days)
-MAX_FAILS, LOCK_MIN = 5, 10         # used ONLY by password recovery (not sign-in)
+STEPS = [1, 3, 7, 14, 30]          # review gaps in days
+MAX_FAILS, LOCK_MIN = 5, 5          # wrong tries allowed, then locked for LOCK_MIN minutes
 FOREVER = "9999-12-31T00:00:00"
 DEFAULT_ADMIN_PW = "ChangeMe@123"
 
@@ -97,7 +97,7 @@ def init():
             os.getenv("ADMIN_EMAIL", "admin@neurosensei.local")))
 
 
-# ---------------- passwords, validation ----------------
+# passwords, validation
 def _hash(pw, salt):
     return hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), 120_000).hex()
 
@@ -114,6 +114,24 @@ def taken(field, value, exclude=None):
 def _age(d):
     t = tz.today()
     return t.year - d.year - ((t.month, t.day) < (d.month, d.day))
+
+
+COMMON_PW = {"password", "password1", "password123", "12345678", "123456789", "1234567890", "qwerty123", "qwertyuiop",
+             "11111111", "abcd1234", "admin123", "welcome1", "iloveyou1", "letmein123"}
+
+
+def password_problem(pw):
+    """Returns a message if the password is not allowed, else None."""
+    pw = pw or ""
+    if len(pw) < 8:
+        return "Use at least 8 characters."
+    if len(pw) > 128:
+        return "Use 128 characters or fewer."
+    if not re.search(r"[A-Za-z]", pw) or not re.search(r"\d", pw):
+        return "Add at least one letter and one number."
+    if pw.lower() in COMMON_PW:
+        return "That password is too common. Pick something harder to guess."
+    return None
 
 
 def check_fields(f, uid=None):
@@ -159,8 +177,9 @@ def _clean(f):
 def create_user(f):
     """f needs name, username, email, dob, password. Returns (uid, None) or (None, {field: msg})."""
     e = check_fields(f)
-    if len(f.get("password") or "") < 6:
-        e["password"] = "Use at least 6 characters."
+    bad_pw = password_problem(f.get("password"))
+    if bad_pw:
+        e["password"] = bad_pw
     if e:
         return None, e
     c = _clean({**{"education": "Not specified", "lang": "English", "level": "Beginner", "interests": []}, **f})
@@ -214,42 +233,70 @@ def is_suspended(u):
     return bool(s) and datetime.fromisoformat(s) > _now()
 
 
+_GHOST = {}   # failed tries for usernames that don't exist
+
+
+def _locked_until(u, ident):
+    until = u["locked_until"] if u else _GHOST.get(ident, (0, None))[1]
+    return until if until and datetime.fromisoformat(until) > _now() else None
+
+
+def _fail(u, ident):
+    """Count a wrong try. Gives ("locked", until) or ("bad", tries_left)."""
+    until = iso(_now() + timedelta(minutes=LOCK_MIN))
+    n = ((u["fail_count"] or 0) if u else _GHOST.get(ident, (0, None))[0]) + 1
+    if n >= MAX_FAILS:
+        if u:
+            ex("update users set fail_count=0, locked_until=? where id=?", (until, u["id"]))
+        else:
+            _GHOST[ident] = (0, until)
+        return "locked", until
+    if u:
+        ex("update users set fail_count=? where id=?", (n, u["id"]))
+    else:
+        _GHOST[ident] = (n, None)
+    return "bad", MAX_FAILS - n
+
+
 def authenticate(ident, pw):
-    """Returns (user, None) or (None, (code, info)); code in bad|locked|suspended."""
+    """Returns (user, None) or (None, (code, info)). code is bad, locked or suspended; for bad, info is tries left."""
     ident = ident.strip().lower()
     u = q("select * from users where username=? or lower(email)=?", (ident, ident), one=True)
+    is_admin = bool(u) and u["role"] == "admin"
+    if not is_admin:
+        until = _locked_until(u, ident)
+        if until:
+            return None, ("locked", until)
     if not u:
-        return None, ("bad", None)
-    is_admin = u["role"] == "admin"
+        return None, _fail(None, ident)
     if not hmac.compare_digest(_hash(pw, u["salt"]), u["pin"]):
         if is_admin:
-            time.sleep(2)          # small delay on admin guesses only; no lockout anywhere on sign-in
-        return None, ("bad", None)
+            time.sleep(2)          # slow down admin guesses, admin is never locked
+            return None, ("bad", None)
+        return None, _fail(u, ident)
     if u["role"] != "admin" and is_suspended(u):
         return None, ("suspended", {"until": u["suspended_until"], "reason": u["suspend_reason"]})
-    ex("update users set fail_count=0, last_login=?, last_seen=?, login_count=coalesce(login_count,0)+1 where id=?",
+    ex("update users set fail_count=0, locked_until=null, last_login=?, last_seen=?, login_count=coalesce(login_count,0)+1 where id=?",
        (iso(_now()), iso(_now()), u["id"]))
     log(u["id"], None, None, "login", None, 0)
     return public(u["id"]), None
 
 
 def reset_password(ident, email, dob, new_pw):
-    """Recovery without email delivery: username/email + email + date of birth must all match."""
-    if len(new_pw) < 6:
-        return "Use at least 6 characters."
+    """Reset needs username/email, email and date of birth to match."""
+    bad_pw = password_problem(new_pw)
+    if bad_pw:
+        return bad_pw
     ident = ident.strip().lower()
     u = q("select * from users where (username=? or lower(email)=?) and role='student'", (ident, ident), one=True)
     d = dob.isoformat() if isinstance(dob, date) else str(dob)
-    if u and u["locked_until"] and datetime.fromisoformat(u["locked_until"]) > _now():
-        return "Too many attempts. Please wait a few minutes and try again."
+    if _locked_until(u, ident):
+        return f"Too many attempts. Please wait about {LOCK_MIN} minutes and try again."
     if not u or (u["email"] or "").lower() != email.strip().lower() or u["dob"] != d:
-        if u:   # wrong details count as failed attempts, same lockout as sign-in
-            fails = (u["fail_count"] or 0) + 1
-            if fails >= MAX_FAILS:
-                ex("update users set fail_count=0, locked_until=? where id=?", (iso(_now() + timedelta(minutes=LOCK_MIN)), u["id"]))
-            else:
-                ex("update users set fail_count=? where id=?", (fails, u["id"]))
-        return "Those details don't match any account."
+        code, info = _fail(u, ident)
+        if code == "locked":
+            return f"Too many attempts. Recovery is paused for {LOCK_MIN} minutes."
+        return f"Those details don't match any account. You have {info} attempt{'s' if info != 1 else ''} left."
     set_password(u["id"], new_pw)
     drop_all_tokens(u["id"])
     return None
@@ -260,13 +307,13 @@ def touch(uid):
        (iso(_now()), uid, iso(_now() - timedelta(seconds=60))))
 
 
-# ---------------- sessions ("keep me signed in") ----------------
+# sessions ("keep me signed in")
 def _th(t):
     return hashlib.sha256((t or "").encode()).hexdigest()
 
 
 def make_token(uid, days=7):
-    """Returns the raw token for the browser; only its hash is stored, so a database leak cannot be replayed."""
+    """Returns the raw token for the browser. Only its hash is stored."""
     t = secrets.token_urlsafe(24)
     ex("insert into sessions(token,user_id,expires) values(?,?,?)", (_th(t), uid, iso(_now() + timedelta(days=days))))
     return t
@@ -286,7 +333,7 @@ def drop_all_tokens(uid, keep=None):
     ex("delete from sessions where user_id=? and token is not ?", (uid, _th(keep) if keep else None))
 
 
-# ---------------- admin actions ----------------
+# admin actions
 def suspend(uid, days, reason=""):
     until = FOREVER if days is None else iso(_now() + timedelta(days=days))
     ex("update users set suspended_until=?, suspend_reason=? where id=? and role='student'", (until, reason.strip(), uid))
@@ -324,7 +371,7 @@ def usage(uid):
             "XP": xp(uid), "Day streak": streak(uid)}
 
 
-# ---------------- learning data ----------------
+# learning data
 def clock(uid):
     r = q("select offset_h from users where id=?", (uid,), one=True)
     return _now() + timedelta(hours=(r or {}).get("offset_h") or 0)
@@ -393,6 +440,22 @@ def clear_history(uid, scope):
     ex("delete from msgs where user_id=? and scope=?", (uid, scope))
 
 
+def new_scope(uid):
+    """New id for a study chat."""
+    return f"study:{int(time.time() * 1000)}"
+
+
+def chat_list(uid):
+    """Saved study chats, newest first. Title is the first question."""
+    rows = q("select scope, max(id) last from msgs where user_id=? and (scope='study' or scope like 'study:%') group by scope order by last desc", (uid,))
+    out = []
+    for r in rows:
+        first = q("select content from msgs where user_id=? and scope=? and role='user' order by id limit 1", (uid, r["scope"]), one=True)
+        t = " ".join(((first or {"content": ""})["content"] or "").split())
+        out.append({"scope": r["scope"], "title": (t[:48] + "…") if len(t) > 48 else (t or "Chat")})
+    return out
+
+
 def pop_last(uid, scope):
     ex("delete from msgs where id=(select max(id) from msgs where user_id=? and scope=?)", (uid, scope))
 
@@ -443,7 +506,7 @@ def streak(uid):
     return streak_info(uid)["streak"]
 
 
-# ---------------- exam date, daily goal, points ----------------
+# exam date, daily goal, points
 PTS = {"diagnose": 2, "check": 3, "retest": 3, "teachback": 3, "review": 1, "mock": 5, "solve": 2}
 
 
@@ -473,7 +536,7 @@ def points_today(uid):
     return _pts_by_day(uid).get(clock(uid).date().isoformat(), 0)
 
 
-# ---------------- confidence answers, mock tests ----------------
+# confidence answers, mock tests
 def save_answers(uid, tid, cid, mode, rows):
     """rows: [(confidence 'Sure'|'Maybe'|'Guess', correct bool)]"""
     for conf, good in rows:
@@ -494,7 +557,7 @@ def mocks(uid):
     return q("select m.*, t.title from mocks m left join topics t on t.id=m.topic_id where m.user_id=? order by m.id", (uid,))
 
 
-# ---------------- weekly summary, badges ----------------
+# weekly summary, badges
 def week_stats(uid):
     today = clock(uid).date()
     ev = [e for e in events(uid) if e["kind"] != "login"]
@@ -571,4 +634,4 @@ def export_user(uid):
     return {"profile": public(uid),
             "topics": [{"title": t["title"], "concepts": [{k: c[k] for k in ("name", "pre", "post", "retest")} for c in t["concepts"]]} for t in topics(uid)],
             "activity": events(uid), "confidence_answers": q("select mode,conf,correct,ts from answers where user_id=?", (uid,)),
-            "mock_tests": q("select ts,score,total,secs from mocks where user_id=?", (uid,)), "study_chat": history(uid, "study", 500), "quick_questions": history(uid, "quick", 500)}
+            "mock_tests": q("select ts,score,total,secs from mocks where user_id=?", (uid,)), "study_chats": [{"title": c["title"], "messages": history(uid, c["scope"], 500)} for c in chat_list(uid)], "quick_questions": history(uid, "quick", 500)}

@@ -28,7 +28,7 @@ def suspended_note(info):
 
 def finish(u, keep):
     S.user = u
-    if keep and u.get("role") != "admin":   # a token in the address bar must never carry admin rights
+    if keep and u.get("role") != "admin":   # no login token in the url for admins
         S.token = db.make_token(u["id"])
         st.query_params["s"] = S.token
     S.site, S.page = "app", "Dashboard"
@@ -67,22 +67,42 @@ def _signin():
         if code == "suspended":
             suspended_note(info)
         elif code == "locked":
-            note("warn", "Too many attempts", f"For your security, sign-in is paused until {_fmt(info)}.")
+            note("warn", "Too many attempts", f"Too many wrong tries. For your security, sign-in is paused until {_fmt(info)}.")
         else:
-            note("error", "We couldn't sign you in", "Check your username or email and your password, then try again.")
+            left = f" You have {info} attempt{'s' if info != 1 else ''} left before a short pause." if isinstance(info, int) else ""
+            note("error", "We couldn't sign you in", "Check your username or email and your password, then try again." + left)
+
+
+def _hint(msg):
+    st.markdown(f"<div class='fhint'>{esc(msg)}</div>", unsafe_allow_html=True)
 
 
 def _signup():
     more = st.toggle("Add optional details now (mobile, address, interests, photo)", key="su_more")
-    with st.form("signup", border=False):
+    with st.container(key="signup_box"):
         name = st.text_input("Full name *", key="su_name", placeholder="e.g. Priya Sharma")
-        c1, c2 = st.columns(2)
-        username = c1.text_input("Username *", key="su_user", placeholder="priya.sharma")
-        dob = c2.date_input("Date of birth *", value=None, min_value=date(1940, 1, 1), max_value=tz.today(), format="DD/MM/YYYY", key="su_dob")
+        username = st.text_input("Username *", key="su_user", placeholder="priya.sharma")
+        un = db.norm_user(username)
+        if un and not db.USER_RE.match(un):
+            _hint("Use 3-24 letters, numbers, dot or underscore.")
+        elif un and db.taken("username", un):
+            _hint("That username is already taken.")
+        dob = ui.dob_input("Date of birth *", "su_dob")
         email = st.text_input("Email *", key="su_email", placeholder="name@example.com")
+        em = email.strip().lower()
+        if em and not db.EMAIL_RE.match(em):
+            _hint("Enter a valid email, like name@example.com")
+        elif em and db.taken("email", em):
+            _hint("That email is already registered.")
         c3, c4 = st.columns(2)
-        pw = c3.text_input("Password *", type="password", key="su_pw", help="At least 6 characters. Letters, numbers or symbols.")
+        pw = c3.text_input("Password *", type="password", key="su_pw", help="At least 8 characters, with a letter and a number.")
+        if pw and db.password_problem(pw):
+            with c3:
+                _hint(db.password_problem(pw))
         pw2 = c4.text_input("Confirm password *", type="password", key="su_pw2")
+        if pw2 and pw and pw != pw2:
+            with c4:
+                _hint("Passwords don't match.")
         extra = {}
         if more:
             st.markdown("<div class='small' style='margin:6px 0'>Optional. You can skip these and fill them in later from your profile.</div>", unsafe_allow_html=True)
@@ -99,7 +119,7 @@ def _signup():
         else:
             photo = None
         keep = st.toggle("Keep me signed in on this device", value=True, key="su_keep")
-        ok = st.form_submit_button("Create account", type="primary")
+        ok = st.button("Create account", type="primary", key="su_submit")
     if not ok:
         return
     if pw != pw2:
@@ -121,9 +141,9 @@ def _forgot():
     with st.form("forgot_form", border=False):
         ident = st.text_input("Username or email", key="fg_id")
         email = st.text_input("Email on the account", key="fg_email")
-        dob = st.date_input("Date of birth", value=None, min_value=date(1940, 1, 1), max_value=tz.today(), format="DD/MM/YYYY", key="fg_dob")
+        dob = ui.dob_input("Date of birth", "fg_dob")
         c1, c2 = st.columns(2)
-        pw = c1.text_input("New password", type="password", key="fg_pw")
+        pw = c1.text_input("New password", type="password", key="fg_pw", help="At least 8 characters, with a letter and a number.")
         pw2 = c2.text_input("Confirm new password", type="password", key="fg_pw2")
         ok = st.form_submit_button("Update password", type="primary")
     if st.button("Back to sign in", key="back_signin"):

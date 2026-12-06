@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta
 from statistics import mean
 
-PASS = 0.66        # 2 of 3 on a fresh check
+PASS = 0.66        # 2 of 3 right
 RETEST_H = 24
 DONE = ("mastered", "retest_due", "retained")
 LEARN = ("to_learn", "needs_work", "forgotten")
@@ -12,7 +12,7 @@ TONE = {"to_learn": "bad", "to_verify": "idle", "needs_work": "warn", "mastered"
         "retest_due": "warn", "retained": "ok", "forgotten": "bad"}
 GROUP = {"mastered": "Mastered", "retained": "Mastered", "retest_due": "Retest due", "to_verify": "In progress",
          "needs_work": "In progress", "to_learn": "Needs learning", "forgotten": "Needs learning"}
-GROUP_COLOR = {"Mastered": "#2E8B6A", "Retest due": "#6B4C8A", "In progress": "#E0A030", "Needs learning": "#B5306A"}
+GROUP_COLOR = {"Mastered": "#24A078", "Retest due": "#347F9D", "In progress": "#E0A030", "Needs learning": "#4966C5"}
 
 
 def pct(x):

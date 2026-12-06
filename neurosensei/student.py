@@ -39,7 +39,7 @@ def _p(x):
     return None if x is None else round(x * 100)
 
 
-# ------------------------------------------------------------------ shell
+# shell
 def screen():
     for k, v in dict(page="Dashboard", lmode="Study chat", lview="hub", tid=None, cid=None, mode=None, checks={}, results={}, rv=None).items():
         S.setdefault(k, v)
@@ -47,7 +47,7 @@ def screen():
         pg, kw = S.pop("_next")
         S.page = pg
         S.update(kw)
-    if S.get("_set_prefs"):          # applied BEFORE the sidebar widgets exist (they own the keys lang/level)
+    if S.get("_set_prefs"):          # set before the sidebar widgets are created
         S.lang, S.level = S.pop("_set_prefs")
     tutor.set_user(uid())
     ui.inject(calm=(S.get("page") == "Learn"))
@@ -68,7 +68,7 @@ def sidebar():
     sb.selectbox("Tutor language", list(tutor.LANG), key="lang")
     sb.selectbox("Level", LEVELS, key="level")
     sb.caption(f"AI questions left today: {tutor.remaining()}")
-    if os.getenv("DEBUG_TOOLS") == "1":   # testing only: students must not be able to fake the 24h retest
+    if os.getenv("DEBUG_TOOLS") == "1":   # testing only
         n, avg, tok = tutor.stats_summary()
         sb.caption(f"Server AI calls: {n} · avg {avg:.1f}s · {tok:,} tokens · model {tutor.MODEL}")
         with sb.expander("Testing tools"):
@@ -80,7 +80,7 @@ def sidebar():
         auth.signout()
 
 
-# ------------------------------------------------------------------ AI answering (shared)
+# AI answering (shared)
 def _unpack(inp):
     if isinstance(inp, str):
         return inp, []
@@ -109,7 +109,7 @@ def answer(text, hist, scope, files=(), concise=False):
             db.pop_last(uid(), scope)
 
 
-# ------------------------------------------------------------------ dashboard
+# dashboard
 def page_dashboard():
     u, nw = S.user, now()
     ts = db.topics(uid())
@@ -124,7 +124,7 @@ def page_dashboard():
             <div class='htxt'><h1>Hello, {esc(u['name'].split()[0])}</h1><p>{sentence}</p></div>
             </div>"""),
                     unsafe_allow_html=True)
-        with st.container(horizontal=True, gap="small", vertical_alignment="center", key="hchips2"):   # XP chip + streak button, side by side
+        with st.container(horizontal=True, gap="small", vertical_alignment="center", key="hchips2"):   # xp chip and streak button
             st.markdown(f"<span class='chip alt'>{db.xp(uid())} XP</span>", unsafe_allow_html=True)
             if st.button(f"{db.streak(uid())}-day streak", key="streak_btn"):
                 features.streak_dialog(allc)
@@ -193,7 +193,7 @@ def page_dashboard():
             goto("Learn", lmode="My topics")
 
 
-# ------------------------------------------------------------------ learn
+# learn
 def page_learn():
     st.segmented_control("Learn mode", ["Study chat", "My topics", "Solve a problem", "Mock test"], key="lmode", label_visibility="collapsed")
     ui.show_flash()
@@ -213,20 +213,34 @@ def suggestions(u):
 def view_chat():
     u = S.user
     inp = st.chat_input("Ask anything, or attach notes with the paperclip…", key="study_in", accept_file="multiple", file_type=CHAT_TYPES)
-    hist = db.history(uid(), "study", 60)
-    h1, h2 = st.columns([5, 1], vertical_alignment="center")
-    h1.markdown(H(f"""<div class='studyhead'>{ui.svg_img(ui.STUDY_SVG, '', 'Notebook')}<div><h2>Study with NeuroSensei</h2>
+    chats = db.chat_list(uid())
+    titles = {c["scope"]: c["title"] for c in chats}
+    scope = S.get("study_scope") or (chats[0]["scope"] if chats else db.new_scope(uid()))
+    S.study_scope = scope
+    opts = ([scope] if scope not in titles else []) + [c["scope"] for c in chats]
+    hist = db.history(uid(), scope, 60)
+    st.markdown(H(f"""<div class='studyhead'>{ui.svg_img(ui.STUDY_SVG, '', 'Notebook')}<div><h2>Study with NeuroSensei</h2>
         <p>Ask anything. Use the paperclip to attach a photo of your notes, a PDF or a text file, and I'll make it readable and explain it.</p></div></div>"""),
                 unsafe_allow_html=True)
-    if hist and h2.button("New chat", key="newchat"):
-        db.clear_history(uid(), "study")
+    c1, c2, c3 = st.columns([4, 1.2, 1.2], vertical_alignment="center")
+    pick = c1.selectbox("Your chats", opts, index=opts.index(scope), label_visibility="collapsed",
+                        format_func=lambda s_: titles.get(s_, "New chat"))
+    if pick != scope:
+        S.study_scope = pick
+        st.rerun()
+    if c2.button("New chat", key="newchat", disabled=not hist):
+        S.study_scope = db.new_scope(uid())     # old chat stays in the list
+        st.rerun()
+    if c3.button("Delete chat", key="delchat", disabled=not hist):
+        db.clear_history(uid(), scope)
+        S.study_scope = None
         st.rerun()
     pending = S.pop("pending_prompt", None)
     if not hist and not inp and not pending:
         cols = st.columns(2)
-        for i, s in enumerate(suggestions(u)):
-            if cols[i % 2].button(s, key=f"chip{i}"):
-                S.pending_prompt = s
+        for i, s_ in enumerate(suggestions(u)):
+            if cols[i % 2].button(s_, key=f"chip{i}"):
+                S.pending_prompt = s_
                 st.rerun()
     for m in hist:
         with st.chat_message(m["role"]):
@@ -241,7 +255,7 @@ def view_chat():
                 continue
             files.append((f.name, f.type or mimetypes.guess_type(f.name)[0] or "application/octet-stream", data))
         text = text.strip() or "Please read what I attached, make it clear and readable, and summarise the key points."
-        answer(text, hist, "study", files)
+        answer(text, hist, scope, files)
 
 
 def new_topic_form(expanded):
@@ -484,7 +498,7 @@ def view_teachback(t, cs):
         go("hub")
 
 
-# ------------------------------------------------------------------ review
+# review
 def page_review():
     st.title("Review")
     cs_ = db.card_stats(uid())
@@ -517,11 +531,11 @@ def page_review():
         st.rerun()
 
 
-# ------------------------------------------------------------------ report
+# report
 KIND_LABEL = {"ask": "AI questions", "teach": "Tutor chat", "diagnose": "Diagnoses", "check": "Checks", "retest": "Retests",
               "review": "Reviews", "teachback": "Teach-backs", "mock": "Mock tests", "solve": "Photo problems"}
-KIND_COLOR = {"AI questions": "#B5306A", "Tutor chat": "#6B4C8A", "Diagnoses": "#CDB8E4", "Checks": "#2E8B6A",
-              "Retests": "#E0A030", "Reviews": "#8A3A94", "Teach-backs": "#D96A9B", "Mock tests": "#2F6FA8", "Photo problems": "#4FA3A5"}
+KIND_COLOR = {"AI questions": "#4966C5", "Tutor chat": "#347F9D", "Diagnoses": "#A9BDE5", "Checks": "#24A078",
+              "Retests": "#E0A030", "Reviews": "#347F9D", "Teach-backs": "#8CA3E6", "Mock tests": "#8A6FB0", "Photo problems": "#8FA3B8"}
 
 
 def page_report():
@@ -618,7 +632,7 @@ def page_report():
         d2.download_button("All activity (CSV)", ev.drop(columns=[c for c in ("day",) if c in ev]).to_csv(index=False), "activity.csv", key="dl_csv")
 
 
-# ------------------------------------------------------------------ profile
+# profile
 def _save(fields, title="Saved"):
     e = db.update_profile(uid(), fields)
     if e:
@@ -642,10 +656,8 @@ def page_profile():
     if sec == "Personal":
         with st.form("pf_personal", border=False):
             name = st.text_input("Full name *", value=u["name"])
-            c1, c2 = st.columns(2)
-            username = c1.text_input("Username *", value=u["username"])
-            dob = c2.date_input("Date of birth *", value=date.fromisoformat(u["dob"]) if u["dob"] else None,
-                                min_value=date(1940, 1, 1), max_value=tz.today(), format="DD/MM/YYYY")
+            username = st.text_input("Username *", value=u["username"])
+            dob = ui.dob_input("Date of birth *", "pf_dob", date.fromisoformat(u["dob"]) if u["dob"] else None)
             bio = st.text_area("About me", value=u["bio"] or "", max_chars=280, height=90)
             if st.form_submit_button("Save changes", type="primary"):
                 _save({"name": name, "username": username, "dob": dob, "bio": bio})
@@ -693,13 +705,13 @@ def page_profile():
         with st.form("pf_pw", border=False):
             cur_pw = st.text_input("Current password", type="password")
             c1, c2 = st.columns(2)
-            new = c1.text_input("New password", type="password", help="At least 6 characters")
+            new = c1.text_input("New password", type="password", help="At least 8 characters, with a letter and a number.")
             new2 = c2.text_input("Confirm new password", type="password")
             if st.form_submit_button("Change password", type="primary"):
                 if not db.verify_password(uid(), cur_pw):
                     note("error", "Current password is wrong", "Try again.")
-                elif len(new) < 6:
-                    note("warn", "Too short", "Use at least 6 characters.")
+                elif db.password_problem(new):
+                    note("warn", "Choose a stronger password", db.password_problem(new))
                 elif new != new2:
                     note("warn", "Passwords don't match", "Type the same password in both boxes.")
                 else:

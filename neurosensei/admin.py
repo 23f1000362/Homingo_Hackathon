@@ -10,7 +10,7 @@ S = st.session_state
 PAGES = ["Overview", "Students", "Activity log", "Settings"]
 KIND = {"ask": "AI questions", "teach": "Tutor messages", "diagnose": "Diagnoses", "check": "Checks", "retest": "Retests",
         "review": "Reviews", "teachback": "Teach-backs", "mock": "Mock tests", "solve": "Photo problems"}
-COLORS = ["#B5306A", "#6B4C8A", "#CDB8E4", "#2E8B6A", "#E0A030", "#8A3A94", "#D96A9B"]
+COLORS = ["#4A5FC1", "#2E8B94", "#B9C8EC", "#2E8B6A", "#E0A030", "#2F8FA0", "#7E92E0"]
 DURATIONS = {"1 day": 1, "3 days": 3, "7 days": 7, "30 days": 30, "Until I lift it": None}
 
 

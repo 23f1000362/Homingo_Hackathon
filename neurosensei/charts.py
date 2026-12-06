@@ -3,17 +3,18 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-BERRY, PLUM, GREEN, AMBER, LAV = "#B5306A", "#6B4C8A", "#2E8B6A", "#E0A030", "#CDB8E4"
+BERRY, PLUM, GREEN, AMBER, LAV = "#4966C5", "#347F9D", "#24A078", "#E0A030", "#A9BDE5"
 
 
 def _show(ch):
-    st.altair_chart(ch)
+    # padding so nothing gets clipped at the edges (pie top, points at 100%)
+    st.altair_chart(ch.properties(padding={"top": 18, "bottom": 10, "left": 10, "right": 18}))
 
 
-def pie(rows, height=250):
+def pie(rows, height=270):
     """rows: [(label, value, color)]"""
     df = pd.DataFrame(rows, columns=["label", "value", "color"])
-    _show(alt.Chart(df).mark_arc(innerRadius=58, outerRadius=104, cornerRadius=5, padAngle=0.02).encode(
+    _show(alt.Chart(df).mark_arc(innerRadius=56, outerRadius=100, cornerRadius=5, padAngle=0.02).encode(
         theta=alt.Theta("value:Q"),
         color=alt.Color("label:N", scale=alt.Scale(domain=list(df["label"]), range=list(df["color"])),
                         legend=alt.Legend(orient="bottom", title=None, labelFontSize=12)),

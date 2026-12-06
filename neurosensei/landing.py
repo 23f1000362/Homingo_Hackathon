@@ -92,7 +92,7 @@ def screen():
                 <div class='bubble' style='animation-delay:.3s'><em>HINGLISH</em>Plants sunlight se apna khana banate hain. Tumhe kya lagta hai, leaf ko light ke alawa aur kya chahiye?</div>"""),
                 unsafe_allow_html=True)
 
-    rows = [("Before", 25, "#CDB8E4"), ("After", 100, "#B5306A"), ("24h retest", 100, "#2E8B6A")]
+    rows = [("Before", 25, "#B9C8EC"), ("After", 100, "#4A5FC1"), ("24h retest", 100, "#2E8B6A")]
     bars = "".join(f"<div class='prow'><span>{n}</span><div class='bar'><i style='width:{v}%;background:{c}'></i></div><em>{v}%</em></div>" for n, v, c in rows)
     st.markdown(_sec("proof", "Proof", "See the difference in numbers", "Every concept gets a before, an after and a retest. That is the proof.")
                 + f"<div class='proof reveal' style='max-width:640px;margin-top:22px'><div class='ph'><b>Photosynthesis · Light reactions</b><span class='chip alt'>Sample data</span></div>{bars}</div>",

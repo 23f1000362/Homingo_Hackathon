@@ -17,7 +17,7 @@ import admin, auth, db, landing, student  # noqa: E402
 db.init()
 S = st.session_state
 
-# refresh-safe sign-in ("keep me signed in")
+# keep me signed in (token in the url)
 if not S.get("user"):
     tok = st.query_params.get("s")
     if tok:
@@ -33,7 +33,7 @@ if not S.get("user"):
     (auth.screen if S.get("site") == "auth" else landing.screen)()
     st.stop()
 
-# every run: make sure the account still exists and is not suspended
+# make sure the account still exists and is not suspended
 fresh = db.public(S.user["id"])
 if not fresh:
     auth.signout(("error", "Account not found", "This account no longer exists."))
