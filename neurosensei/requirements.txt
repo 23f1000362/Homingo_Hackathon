@@ -1,0 +1,8 @@
+streamlit>=1.48
+google-genai
+python-dotenv
+pypdf
+altair
+pandas
+pillow
+tzdata
