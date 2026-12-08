@@ -83,3 +83,7 @@ Change `ADMIN_PASSWORD` in `.env`, delete the `data` folder and restart. This al
 
 **Page looks old after an update**
 Hard refresh the browser (Ctrl+F5) and restart `streamlit run app.py`.
+
+**Student Login Id**
+username : rahulyadav
+password : rahulyadav1
